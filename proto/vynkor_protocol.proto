@@ -253,7 +253,11 @@ message ActionResponseChunk {
   string action_id = 1;
   uint32 seq       = 2;
   bytes  chunk     = 3;
-  // no `final` field: the stream is terminated by the existing ActionResponse.
+  // no `final` field. Session contract for ActionRequest{streaming: true}:
+  // an ActionResponse{ACTION_OK} opens the session, chunks follow with `seq`
+  // from 0, and a SessionClose from the provider ends it normally (a second
+  // ActionResponse{ACTION_OK} does not). An error ActionResponse after the
+  // opening one fails the session; ActionStreamAbort is the kernel's forced end.
 }
 
 // Kernel-originated. Sent to both the requester and the provider when the
