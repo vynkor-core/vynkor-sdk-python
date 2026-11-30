@@ -141,8 +141,8 @@ def pack_frame(
     zstd-compressed at level 3; CRC32 covers the wire (possibly compressed)
     bytes.
 
-    ``compress=False`` disables zstd (for WebSocket transport — the gateway
-    rejects FLAG_COMPRESSED inbound, so the WS path never compresses).
+    ``compress=False`` disables zstd (for WebSocket transport, which sends
+    one uncompressed frame per message, like the kernel's own WS output).
     """
     if len(payload) > MAX_PAYLOAD:
         raise VynkorPayloadTooLarge(len(payload))

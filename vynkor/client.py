@@ -336,8 +336,8 @@ class VynkorClient:
         header (e.g. FLAG_RAW_BINARY). MAC and compression are applied
         automatically by the framing layer.
 
-        Over WebSocket, frames are never compressed (the gateway rejects
-        FLAG_COMPRESSED inbound) — see :meth:`connect_ws`.
+        Over WebSocket, frames are never compressed or fragmented (the
+        gateway rejects FLAG_FRAGMENTED) — see :meth:`connect_ws`.
         """
         if self._is_ws():
             if len(payload) > MAX_PAYLOAD:
