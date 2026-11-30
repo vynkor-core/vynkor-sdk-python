@@ -33,6 +33,7 @@ from .framing import (
     FLAG_RAW_BINARY,
     FRAG_HEADER_SIZE,
     MAX_PAYLOAD,
+    PROTOCOL_VERSION,
     async_read_frame,
     derive_session_key,
     pack_frag_header,
@@ -301,6 +302,7 @@ class VynkorClient:
             version=version,
             jwt_token=jwt_token,
             device_id=self.device_id or "",
+            protocol_version=PROTOCOL_VERSION,
         )
         if manifest is not None:
             reg.manifest.CopyFrom(manifest)

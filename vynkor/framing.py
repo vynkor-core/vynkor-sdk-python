@@ -16,6 +16,12 @@ from .errors import (
     VynkorPayloadTooLarge,
 )
 
+# Wire protocol version this SDK speaks; mirrors vynkor-wire's
+# PROTOCOL_VERSION and the `// v X.Y` header of proto/vynkor_protocol.proto
+# (tests/test_protocol_version.py pins them together). Sent in
+# PluginRegister.protocol_version so the kernel can reject a major mismatch.
+PROTOCOL_VERSION = "1.7"
+
 MAGIC = 0x5652
 HEADER_FMT = ">HHI32sI"  # magic, flags, length, target, crc32
 HEADER_SIZE = struct.calcsize(HEADER_FMT)  # 44
