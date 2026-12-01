@@ -2,6 +2,9 @@ syntax = "proto3";
 
 package vynkor;
 
+// v 1.8  (permissions 20-24 for the wifi/bluetooth/input/capture-webcam/hotkey
+//         plugins: PERMISSION_WIFI/BLUETOOTH/INPUT/CAMERA/HOTKEY. Contiguous after
+//         19 so the installer probe never sees a gap. All additive.)
 // v 1.7  (E-01: per-device credentials — DeviceState gains REVOKED;
 //         DeviceInfo gains created/expires unix-millis for the pairing
 //         lifecycle surface. All additive.)
@@ -210,6 +213,11 @@ enum PermissionType {
   PERMISSION_LAUNCH    = 17; // launch apps/games by name (launcher plugin)
   PERMISSION_SCREEN    = 18; // capture screen/window (screenshot plugin)
   PERMISSION_HOME      = 19; // home automation, custom protocol to bare-metal devices (home plugin)
+  PERMISSION_WIFI      = 20; // Wi-Fi scan/connect/forget via NetworkManager (wifi plugin)
+  PERMISSION_BLUETOOTH = 21; // Bluetooth scan/pair/connect via BlueZ (bluetooth plugin)
+  PERMISSION_INPUT     = 22; // synthetic keyboard/mouse input (input plugin)
+  PERMISSION_CAMERA    = 23; // webcam frames/recording (capture plugin)
+  PERMISSION_HOTKEY    = 24; // global key-combo grabs (hotkey plugin)
 }
 
 

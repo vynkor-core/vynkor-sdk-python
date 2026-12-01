@@ -193,7 +193,7 @@ wire format cannot drift between the two sides. All flag bits from
 
 `proto/vynkor_protocol.proto` is vendored from
 [`vynkor-wire`](https://crates.io/crates/vynkor-wire)'s `proto/` (wire
-protocol **v1.7** as of the latest sync). It's copied by hand, not
+protocol **v1.8** as of the latest sync). It's copied by hand, not
 path-referenced — re-sync it when the protocol changes upstream, then
 regenerate `vynkor/vynkor_protocol_pb2.py`:
 
