@@ -51,6 +51,7 @@ import asyncio
 import time
 from typing import List, Optional
 
+from .errors import VynkorError, VynkorIoError
 from .vynkor_protocol_pb2 import (
     ActionRequest,
     ActionResponse,
@@ -185,16 +186,26 @@ async def serve_concurrent(client, jwt_token: str, handler: ConcurrentHandler) -
         except BaseException:
             pass
         raise
-    result = await run_concurrent_loop(client, handler)
     try:
-        await handler.on_shutdown()
-    except BaseException:
-        pass
-    return result
+        return await run_concurrent_loop(client, handler)
+    finally:
+        try:
+            await handler.on_shutdown()
+        except BaseException:
+            pass
+
+
+def _disconnected(cause: BaseException) -> VynkorError:
+    if isinstance(cause, VynkorError):
+        return cause
+    return VynkorIoError(f"kernel connection lost: {cause!r}")
 
 
 async def run_concurrent_loop(client, handler: ConcurrentHandler) -> None:
     """Drive the concurrent message loop to completion.
+
+    Returns on a kernel ``PluginShutdown``; raises :class:`VynkorError` when
+    the connection drops, so the plugin exits non-zero and is restarted.
 
     ``client`` is owned exclusively by this function — never shared behind
     a lock. Each loop iteration ``asyncio.wait`` s between two futures:
@@ -232,120 +243,104 @@ async def run_concurrent_loop(client, handler: ConcurrentHandler) -> None:
 
         asyncio.create_task(_run())
 
-    while True:
-        recv_task = asyncio.create_task(client.recv())
-        queue_task = asyncio.create_task(queue.get())
-        done, pending = await asyncio.wait(
-            [recv_task, queue_task], return_when=asyncio.FIRST_COMPLETED
-        )
-        # Cancel the loser
-        for t in pending:
-            t.cancel()
-            try:
-                await t
-            except asyncio.CancelledError:
-                pass
+    async def _send(env: Envelope) -> None:
+        try:
+            await client.send("kernel", env)
+        except BaseException:
+            pass
 
-        if recv_task in done:
+    async def _flush_queue() -> None:
+        while True:
             try:
-                envelope = recv_task.result()
-            except BaseException:
-                # disconnect / EOF — drain queue then exit
-                # flush any queued responses before leaving
-                while not queue.empty():
-                    try:
-                        env = queue.get_nowait()
-                        try:
-                            await client.send("kernel", env)
-                        except BaseException:
-                            pass
-                    except asyncio.QueueEmpty:
-                        break
-                break
+                env = queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            await _send(env)
 
-            kind = envelope.WhichOneof("payload")
-            if kind == "ping":
-                pong = Envelope(
+    async def _handle(envelope: Envelope) -> bool:
+        """Handle one inbound envelope. Returns False when the loop must end."""
+        kind = envelope.WhichOneof("payload")
+        if kind == "ping":
+            await _send(
+                Envelope(
                     pong=Pong(
                         original_timestamp=envelope.ping.timestamp,
                         server_timestamp=int(time.time() * 1000),
                     )
                 )
-                try:
-                    await client.send("kernel", pong)
-                except BaseException:
-                    pass
-            elif kind == "plugin_shutdown":
-                # flush queued responses before exit
-                while not queue.empty():
-                    try:
-                        env = queue.get_nowait()
-                        try:
-                            await client.send("kernel", env)
-                        except BaseException:
-                            pass
-                    except asyncio.QueueEmpty:
-                        break
-                break
-            elif kind == "action_request":
-                req = envelope.action_request
-                try:
-                    handler.accept(req)
-                except Exception as e:
-                    env = response_envelope(req.action_id, str(e))
-                    try:
-                        await client.send("kernel", env)
-                    except BaseException:
-                        pass
-                    continue
-                _spawn(req)
-            elif kind == "event":
-                event = envelope.event
-                try:
-                    reply = await handler.on_event(event)
-                except BaseException:
-                    continue  # no ack — kernel will retry
-                try:
-                    await client.ack_event(event.event_id)
-                except BaseException:
-                    pass
-                if reply is not None:
-                    try:
-                        await client.send("kernel", reply)
-                    except BaseException:
-                        pass
-            elif kind is None:
-                continue
-            else:
-                try:
-                    reply = await handler.on_message(envelope)
-                except BaseException:
-                    continue
-                if reply is not None:
-                    try:
-                        await client.send("kernel", reply)
-                    except BaseException:
-                        pass
-
-            # Also drain any completed handler responses that arrived
-            # while we were handling this envelope (without blocking)
-            while not queue.empty():
-                try:
-                    env = queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    break
-                try:
-                    await client.send("kernel", env)
-                except BaseException:
-                    pass
-        else:
-            # queue produced a response
+            )
+        elif kind == "plugin_shutdown":
+            return False
+        elif kind == "action_request":
+            req = envelope.action_request
             try:
-                env = queue_task.result()
-            except asyncio.CancelledError:
-                continue
+                handler.accept(req)
+            except Exception as e:
+                await _send(response_envelope(req.action_id, str(e)))
+                return True
+            _spawn(req)
+        elif kind == "event":
+            event = envelope.event
             try:
-                await client.send("kernel", env)
+                reply = await handler.on_event(event)
+            except BaseException:
+                return True  # no ack — kernel will retry
+            try:
+                await client.ack_event(event.event_id)
             except BaseException:
                 pass
-            # recv_task was cancelled above; loop will recreate it
+            if reply is not None:
+                await _send(reply)
+        elif kind is not None:
+            try:
+                reply = await handler.on_message(envelope)
+            except BaseException:
+                return True
+            if reply is not None:
+                await _send(reply)
+        return True
+
+    # Both tasks live across iterations and are never cancelled while the
+    # loop runs. Cancelling recv() mid-frame drops the bytes it already
+    # consumed and desyncs the stream (VynkorFrameMagicMismatch on the next
+    # read); cancelling queue.get() after it completed drops a response.
+    recv_task: Optional[asyncio.Task] = None
+    queue_task: Optional[asyncio.Task] = None
+    try:
+        while True:
+            if recv_task is None:
+                recv_task = asyncio.create_task(client.recv())
+            if queue_task is None:
+                queue_task = asyncio.create_task(queue.get())
+            done, _ = await asyncio.wait(
+                [recv_task, queue_task], return_when=asyncio.FIRST_COMPLETED
+            )
+
+            if queue_task in done:
+                env = queue_task.result()
+                queue_task = None
+                await _send(env)
+
+            if recv_task not in done:
+                continue
+            finished, recv_task = recv_task, None
+            try:
+                envelope = finished.result()
+            except Exception as e:
+                # Disconnect / EOF is an error, not a clean stop (exit 0 would
+                # tell the supervisor not to restart the plugin).
+                await _flush_queue()
+                raise _disconnected(e) from e
+            if not await _handle(envelope):
+                await _flush_queue()
+                break
+            # Also send handler responses that completed meanwhile.
+            await _flush_queue()
+    finally:
+        for t in (recv_task, queue_task):
+            if t is not None and not t.done():
+                t.cancel()
+                try:
+                    await t
+                except BaseException:
+                    pass

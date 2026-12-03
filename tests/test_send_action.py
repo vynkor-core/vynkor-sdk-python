@@ -5,6 +5,7 @@ import asyncio
 import socket
 import threading
 import time
+import weakref
 
 import pytest
 
@@ -17,8 +18,16 @@ from vynkor.vynkor_protocol_pb2 import (
 )
 
 
+_readers = weakref.WeakKeyDictionary()
+
+
 def _recv_kernel_side(sock) -> Envelope:
-    payload = read_frame(sock.makefile("rb"))
+    # One buffered reader per socket: a fresh makefile() per call could
+    # buffer the next frame too and then lose it, hanging the next read.
+    reader = _readers.get(sock)
+    if reader is None:
+        reader = _readers[sock] = sock.makefile("rb")
+    payload = read_frame(reader)
     env = Envelope()
     env.ParseFromString(payload)
     return env

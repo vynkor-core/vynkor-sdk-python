@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 
 from .client import VynkorClient
-from .errors import VynkorError, VynkorInternal, VynkorPermissionDenied
+from .errors import VynkorError, VynkorInternal, VynkorIoError, VynkorPermissionDenied
 from .vynkor_protocol_pb2 import Envelope, Event, PluginManifest, Pong
 
 
@@ -174,8 +174,12 @@ class Plugin:
             while True:
                 try:
                     env = await client.recv()
-                except Exception:
-                    break  # disconnect / EOF
+                except Exception as e:
+                    # Disconnect / EOF is an error, not a clean stop: a plugin
+                    # whose main returns normally exits 0, and the supervisor
+                    # never restarts a plugin that stopped on purpose.
+                    handler_err = _disconnected(e)
+                    break
                 if env.HasField("ping"):
                     # Answer the kernel watchdog directly — a supervised plugin
                     # whose last Pong goes stale is SIGKILLed (AUDIT H-02).
@@ -212,6 +216,15 @@ class Plugin:
             await self.on_shutdown()
         if handler_err is not None:
             raise handler_err
+
+
+def _disconnected(cause: BaseException) -> VynkorError:
+    """The error a serve loop raises when the kernel connection drops."""
+    if isinstance(cause, VynkorError):
+        return cause
+    err = VynkorIoError(f"kernel connection lost: {cause!r}")
+    err.__cause__ = cause
+    return err
 
 
 @dataclass(frozen=True)
