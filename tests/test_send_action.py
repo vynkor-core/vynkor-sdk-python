@@ -73,6 +73,30 @@ async def test_send_action_ok_response_returned():
 
 
 @pytest.mark.asyncio
+async def test_send_action_target_plugin_reaches_the_kernel():
+    """Protocol 1.9: target_plugin is sent as given; empty by default."""
+    client, kernel_sock = await _make_client()
+    seen = []
+
+    def kernel():
+        for _ in range(2):
+            req = _recv_kernel_side(kernel_sock)
+            seen.append(req.action_request.target_plugin)
+            resp = Envelope()
+            resp.action_response.action_id = req.action_request.action_id
+            resp.action_response.status = ACTION_OK
+            _send_kernel_side(kernel_sock, resp)
+
+    t = threading.Thread(target=kernel)
+    t.start()
+    await client.send_action("stt_transcribe", b"{}", 1000, target_plugin="speech")
+    await client.send_action("stt_transcribe", b"{}", 1000)
+    t.join()
+
+    assert seen == ["speech", ""]
+
+
+@pytest.mark.asyncio
 async def test_send_action_stream_abort_for_action_id_raises():
     client, kernel_sock = await _make_client()
 
