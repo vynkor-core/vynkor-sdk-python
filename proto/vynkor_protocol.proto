@@ -2,6 +2,9 @@ syntax = "proto3";
 
 package vynkor;
 
+// v 1.9  (FND-01: ActionRequest gains target_plugin — route to exactly that
+//         provider when several plugins declare the action. Additive; an
+//         older kernel ignores it and routes by name as before.)
 // v 1.8  (permissions 20-24 for the wifi/bluetooth/input/capture-webcam/hotkey
 //         plugins: PERMISSION_WIFI/BLUETOOTH/INPUT/CAMERA/HOTKEY. Contiguous after
 //         19 so the installer probe never sees a gap. All additive.)
@@ -238,6 +241,11 @@ message ActionRequest {
   // this field cannot be spoofed. Empty on the caller's own outbound
   // ActionRequest; only meaningful once received by the provider.
   string  caller_plugin_id = 6;
+  // FND-01: optional explicit provider. Empty = the kernel routes by action
+  // name (config `actions:` / `providers:` first, then the single
+  // declarer). Set = deliver to exactly this plugin, or fail with
+  // ACTION_NOT_FOUND when it is not running or does not declare the action.
+  string  target_plugin = 7;
 }
 
 message ActionResponse {
