@@ -537,10 +537,16 @@ class VynkorClient:
         return resp.event_publish_ack
 
     async def send_action(
-        self, action: str, params_json: bytes, timeout_ms: int = 0
+        self,
+        action: str,
+        params_json: bytes,
+        timeout_ms: int = 0,
+        target_plugin: str = "",
     ) -> ActionResponse:
         """Ask the kernel to perform an action and await its ``ActionResponse``.
-        ``timeout_ms == 0`` uses the kernel default of 30s. Raises
+        ``timeout_ms == 0`` uses the kernel default of 30s. ``target_plugin``
+        (protocol 1.9) picks one provider when several plugins declare the
+        action; empty routes by name. Raises
         ``VynkorInternal`` on a kernel Error envelope or an ActionStreamAbort for
         this ``action_id``, ``VynkorTimeout`` on deadline expiry."""
         action_id = _next_action_id()
@@ -551,6 +557,7 @@ class VynkorClient:
             params_json=params_json,
             timeout_ms=timeout_ms,
             streaming=False,
+            target_plugin=target_plugin,
         ))
         await self.send("kernel", env)
 
@@ -571,7 +578,9 @@ class VynkorClient:
             raise VynkorInternal(f"stream aborted: {resp.action_stream_abort.reason}")
         return resp.action_response
 
-    async def send_action_streaming(self, action: str, timeout_ms: int = 0) -> str:
+    async def send_action_streaming(
+        self, action: str, timeout_ms: int = 0, target_plugin: str = ""
+    ) -> str:
         """Fire an ``ActionRequest`` with ``streaming=True`` and return its ``action_id``
         immediately — no wait. Caller drives ``send_request_chunk``/``recv``/
         ``close_session`` afterward."""
@@ -582,6 +591,7 @@ class VynkorClient:
             action=action,
             timeout_ms=timeout_ms,
             streaming=True,
+            target_plugin=target_plugin,
         ))
         await self.send("kernel", env)
         return action_id
