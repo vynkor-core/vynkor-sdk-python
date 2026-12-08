@@ -2,6 +2,10 @@ syntax = "proto3";
 
 package vynkor;
 
+// v 1.10 (FND-10: cross-kernel events — Event gains cursor, Subscribe gains
+//         since. A host kernel streams a bridged device its events in store
+//         order and resumes from `since` after a reconnect. Additive; older
+//         peers ignore both fields.)
 // v 1.9  (FND-01: ActionRequest gains target_plugin — route to exactly that
 //         provider when several plugins declare the action. Additive; an
 //         older kernel ignores it and routes by name as before.)
@@ -341,6 +345,10 @@ message Event {
   string  event_type  = 2;  // e.g. "alarm.fired", "stt.result", "system.low_memory"
   bytes   payload_json = 3;
   uint32  retry_count = 4;  // kernel fills this in on redelivery
+  // Opaque position in the publishing kernel's event store. Set only on
+  // events a host kernel streams to a bridged device kernel (FND-10); that
+  // kernel sends the last cursor it applied back as Subscribe.since.
+  string  cursor      = 5;
 }
 
 message EventAck {
@@ -350,6 +358,10 @@ message EventAck {
 // plugin → kernel: subscribe to event types
 message Subscribe {
   repeated string event_types = 1;  // "*" subscribes to everything
+  // FND-10, kernel-to-kernel only: the last Event.cursor the subscribing
+  // device kernel applied. The host replays the stored events after it, then
+  // streams live ones. Empty = from now. Ignored on plugin connections.
+  string since = 2;
 }
 
 // plugin → kernel: unsubscribe
