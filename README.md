@@ -277,6 +277,18 @@ The test suite lives in `tests/` and imports the in-tree package directly
 it. `tests/test_sdk.py` requires a live kernel socket and is skipped when
 absent; the rest use fake clients / socketpairs.
 
+## Conformance
+
+CI runs vynkor-wire's `wire-conformance` against `examples/conformance_plugin`:
+the behaviour scenarios every SDK must pass (disconnect, bursts, fragments,
+events during requests, slow handlers, confirmation gate, frame MACs). See
+[vynkor-wire docs/CONFORMANCE.md](https://github.com/vynkor-core/vynkor-wire/blob/develop/docs/CONFORMANCE.md).
+
+```sh
+cargo install vynkor-wire --features conformance --bin wire-conformance
+wire-conformance -- python examples/conformance_plugin.py
+```
+
 ## License
 
 MIT

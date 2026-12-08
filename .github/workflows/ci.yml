@@ -39,3 +39,31 @@ jobs:
 
       - name: Import check (no missing deps)
         run: python -c "import vynkor; print(vynkor.__all__)"
+
+  # FND-04: the shared behaviour scenarios from vynkor-wire (docs/CONFORMANCE.md)
+  conformance:
+    name: Conformance (wire-conformance)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the SDK
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Install stable Rust and protoc
+        run: |
+          rustup toolchain install stable --profile minimal
+          sudo apt-get update && sudo apt-get install -y protobuf-compiler
+
+      - name: Install wire-conformance
+        run: cargo install vynkor-wire --version 0.0.7 --features conformance --bin wire-conformance
+
+      - name: Run the scenarios
+        run: wire-conformance -- python examples/conformance_plugin.py
