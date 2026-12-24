@@ -1,18 +1,27 @@
-# vynkor-sdk-python
+# Vynkor SDK for Python
 
-Python SDK for writing [Vynkor](https://github.com/vynkor-core/vynkor) plugins.
+Write a plugin for [Vynkor](https://vynkor.win), an assistant that runs on your own computer.
 
-A Vynkor plugin is a separate OS process supervised by the Vynkor kernel. It
-talks to the kernel using the Vynkor wire protocol — 44-byte framed messages
-carrying Protobuf envelopes, with optional zstd compression, HMAC-SHA256 frame
-authentication, and fragmentation — over a Unix domain socket (local plugins)
-or the kernel's WebSocket gateway (remote devices, D-05).
+[![CI](https://github.com/vynkor-core/vynkor-sdk-python/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vynkor-core/vynkor-sdk-python/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
+
+[For developers](https://vynkor.win/developers) ·
+[Plugin guide](https://github.com/vynkor-core/vynkor-plugins/blob/develop/docs/PLUGIN_AUTHORING.md) ·
+[Rust SDK](https://github.com/vynkor-core/vynkor-sdk) ·
+[C++ SDK](https://github.com/vynkor-core/vynkor-sdk-cpp) ·
+[Which version fits which kernel](https://github.com/vynkor-core/vynkor/blob/develop/docs/COMPATIBILITY.md)
+
+A plugin is a program of its own that the [kernel](https://github.com/vynkor-core/vynkor) starts, sandboxes and restarts.
+The SDK connects it, registers its actions, answers the kernel's pings and signs the messages.
+You write what the actions do.
 
 ## Install
 
 ```bash
-pip install vynkor-sdk
+pip install "vynkor-sdk @ git+https://github.com/vynkor-core/vynkor-sdk-python"
 ```
+
+Python 3.9 or newer. The package is not on PyPI yet; the module is called `vynkor`.
 
 ## Quick start
 
@@ -153,7 +162,7 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-A **paired device** (CD-02 / E-01) sets `VYN_DEVICE_ID` + `VYN_DEVICE_SECRET`
+A **paired device** sets `VYN_DEVICE_ID` + `VYN_DEVICE_SECRET`
 from `vyn device connect`: registration carries `device_id` and the frame MAC
 keys off the device's own secret, so the host master `jwt_secret` never
 leaves the host. `run_ws` raises on a half-set pair, or on `VYN_JWT_SECRET`
@@ -162,7 +171,7 @@ path applies (`resolve_ws_credentials`, same policy as the Rust and C++
 SDKs). The token is presented both in the `Sec-WebSocket-Protocol: vynkor, <jwt>` handshake header
 and in the registration envelope. Registration, frame-MAC enable and reconnect
 behave exactly like the UDS client. Two differences are dictated by the
-gateway (R5-03): outbound frames are never zstd-compressed and never
+gateway: outbound frames are never zstd-compressed and never
 fragmented over WS (`send_fragmented` raises), while `FLAG_RAW_BINARY` audio
 passes unchanged.
 
@@ -173,8 +182,8 @@ passes unchanged.
 | `VYN_SOCKET_PATH` | Kernel UDS path. Default: `XDG_RUNTIME_DIR` → `/run/user/<uid>` → `~/.local/state/vyn/run` (never shared `/tmp`). |
 | `VYN_JWT_TOKEN`   | JWT presented at registration (required on secured kernels).   |
 | `VYN_JWT_SECRET`  | Shared secret; enables per-frame HMAC-SHA256 tags after registration. |
-| `VYN_DEVICE_ID`   | Paired device id (`run_ws` only, E-01). Requires `VYN_DEVICE_SECRET`. |
-| `VYN_DEVICE_SECRET` | Paired device's own MAC secret (`run_ws` only, E-01); replaces `VYN_JWT_SECRET`. |
+| `VYN_DEVICE_ID`   | Paired device id (`run_ws` only). Requires `VYN_DEVICE_SECRET`. |
+| `VYN_DEVICE_SECRET` | Paired device's own MAC secret (`run_ws` only); replaces `VYN_JWT_SECRET`. |
 
 ## Protocol coverage
 
@@ -193,7 +202,7 @@ wire format cannot drift between the two sides. All flag bits from
 
 `proto/vynkor_protocol.proto` is vendored from
 [`vynkor-wire`](https://crates.io/crates/vynkor-wire)'s `proto/` (wire
-protocol **v1.8** as of the latest sync). It's copied by hand, not
+protocol **v1.10** as of the latest sync). It's copied by hand, not
 path-referenced — re-sync it when the protocol changes upstream, then
 regenerate `vynkor/vynkor_protocol_pb2.py`:
 
@@ -201,7 +210,7 @@ regenerate `vynkor/vynkor_protocol_pb2.py`:
 python scripts/gen_proto_python.py
 ```
 
-(the kernel's `R8-05` test guards byte identity).
+A test in the kernel fails when the copies differ.
 
 ## Client API
 
@@ -226,7 +235,7 @@ await client.close_session(action_id, "done")
 Over WebSocket, connect with the gateway URL instead — same API afterwards:
 
 ```python
-# paired device (E-01): token + device_secret from `vyn device connect`
+# paired device: token + device_secret from `vyn device connect`
 client = await VynkorClient.connect_ws_device("ws://host:8080/ws", jwt, "phone-1", device_secret)
 ack = await client.register_with_token("phone-1", manifest, jwt)
 ```
@@ -291,4 +300,4 @@ wire-conformance -- python examples/conformance_plugin.py
 
 ## License
 
-MIT
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
